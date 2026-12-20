@@ -70,7 +70,13 @@ ccflags-y += -I$(KSU_KERNEL_DIR) -iquote $(KSU_KERNEL_DIR)/include
 # It is built against the installed UAPI headers of the target kernel
 # (CONFIG_HEADERS_INSTALL, enabled by gki_defconfig).
 KSU_UAPI_INC := $(objtree)/usr/include
-ifneq ($(wildcard $(KSU_UAPI_INC)/linux/unistd.h),)
+# An Android headers_install step can leave usr/include in the output tree.
+# The optional runner requires newer kernel_write and untagged_addr APIs.
+# Keep the normal 3.10 no-preinit build regardless of build order.
+ifneq ($(filter-out 3.10,$(VERSION).$(PATCHLEVEL)),)
+KSU_RUNNER_HEADER := $(wildcard $(KSU_UAPI_INC)/linux/unistd.h)
+endif
+ifneq ($(KSU_RUNNER_HEADER),)
 kernelsu-objs += preinit/preinit.o
 kernelsu-objs += preinit/blob.o
 
@@ -111,7 +117,7 @@ $(obj)/preinit/blob.o: $(obj)/preinit/runner.elf
 $(info -- KernelSU: $(KSU_UAPI_INC): preinit enabled)
 asflags-y += -DKSU_PREINIT_RUNNER_BIN=\"$(obj)/preinit/runner.elf\"
 else
-$(warning -- KernelSU: $(KSU_UAPI_INC) not found, preinit disabled)
+$(info -- KernelSU: optional preinit disabled for this kernel or header set)
 ccflags-y += -DKSU_NO_PREINIT
 endif
 
