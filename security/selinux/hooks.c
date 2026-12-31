@@ -436,6 +436,7 @@ static int sb_finish_set_opts(struct super_block *sb)
 	if (!strcmp(sb->s_type->name, "sysfs") ||
 	    !strcmp(sb->s_type->name, "pstore") ||
 	    !strcmp(sb->s_type->name, "debugfs") ||
+	    !strcmp(sb->s_type->name, "tracefs") ||
 	    !strcmp(sb->s_type->name, "rootfs"))
 		sbsec->flags |= SE_SBLABELSUPP;
 
@@ -718,8 +719,13 @@ static int selinux_set_mnt_opts(struct super_block *sb,
 	 * bpffs". Android 14 labels /sys/fs/bpf/<dir> through
 	 * genfscon (fs_bpf_net_shared, ...); without per-file labels everything
 	 * stays fs_bpf and system_server aborts in ClatCoordinator's checks.
+	 *
+	 * "tracefs", also as upstream: without it every file in
+	 * /sys/kernel/tracing has the label of the root directory, and no
+	 * process may open trace_marker.
 	 */
 	if (!strcmp(sb->s_type->name, "debugfs") ||
+	    !strcmp(sb->s_type->name, "tracefs") ||
 	    !strcmp(sb->s_type->name, "sysfs") ||
 	    !strcmp(sb->s_type->name, "bpf") ||
 	    !strcmp(sb->s_type->name, "pstore"))
