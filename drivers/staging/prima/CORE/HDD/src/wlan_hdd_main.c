@@ -13751,7 +13751,21 @@ static int fwpath_changed_handler(const char *kmessage,
 
    ret = param_set_copystring(kmessage, kp);
    if (0 == ret)
+   {
+      /* con_mode does two jobs: userspace can write it to ask for a mode, and
+       * the driver itself sets it to SoftAP whenever an interface is switched
+       * to AP. Unloading with the hotspot interface still in AP mode leaves
+       * that value behind (hdd_close_all_adapters() does not go through
+       * hdd_close_adapter()), and hdd_driver_init() then takes it for a
+       * request: it creates softap.0 only, the wifi HAL waits for a wlan0 that
+       * never comes, and neither wifi nor hotspot starts until a reboot.
+       * A fwpath write carries no mode, so start from station mode here;
+       * whoever really wants a SoftAP only driver writes con_mode instead.
+       */
+      if (VOS_STA_SAP_MODE == con_mode)
+         con_mode = VOS_STA_MODE;
       ret = kickstart_driver();
+   }
    return ret;
 }
 
