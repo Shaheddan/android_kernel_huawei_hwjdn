@@ -4831,6 +4831,35 @@ eHalStatus sme_EnablePowerSave (tHalHandle hHal, tPmcPowerSavingMode psMode)
 }
 
 /* ---------------------------------------------------------------------------
+    \fn sme_RestartIdlePowerSave
+    \brief  Lets the chip go to idle mode power save (IMPS) again after it was
+            held off for a BSS of our own. Does nothing while any session is
+            still connected.
+    \param  hHal - The handle returned by macOpen.
+    \return eHalStatus
+  ---------------------------------------------------------------------------*/
+eHalStatus sme_RestartIdlePowerSave (tHalHandle hHal)
+{
+   eHalStatus status = eHAL_STATUS_FAILURE;
+   tpAniSirGlobal pMac = PMAC_STRUCT( hHal );
+
+   status = sme_AcquireGlobalLock( &pMac->sme );
+   if ( HAL_STATUS_SUCCESS( status ) )
+   {
+       /* Starting a BSS cancels the idle timer. CSR starts it again after every
+        * kind of disconnect, but not after stopping a BSS. If the chip can't
+        * sleep right now, the timer tries again. */
+       if ( csrIsAllSessionDisconnected( pMac ) )
+       {
+           (void)csrScanStartIdleScan( pMac );
+       }
+       sme_ReleaseGlobalLock( &pMac->sme );
+   }
+
+   return (status);
+}
+
+/* ---------------------------------------------------------------------------
     \fn sme_DisablePowerSave
     \brief   Disables one of the power saving modes.
     \param  hHal - The handle returned by macOpen.

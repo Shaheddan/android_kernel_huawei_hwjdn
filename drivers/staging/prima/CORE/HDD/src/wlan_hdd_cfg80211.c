@@ -11289,6 +11289,17 @@ static int __wlan_hdd_cfg80211_stop_ap (struct wiphy *wiphy,
             globalP2PConnectionStatus = P2P_NOT_ACTIVE;
         }
 #endif
+        /* Power save was turned off when the interface became an AP. Only a
+         * change back to station mode turns it on again, and that never comes
+         * here: the interface stays an AP and just goes down. The chip then
+         * stayed awake until the next driver load, with the phone asleep and
+         * the hotspot long gone. A P2P GO does get that change.
+         */
+        if (pAdapter->device_mode == WLAN_HDD_SOFTAP)
+        {
+            hdd_enable_bmps_imps(pHddCtx);
+            sme_RestartIdlePowerSave(pHddCtx->hHal);
+        }
     }
     EXIT();
     return status;
@@ -11404,6 +11415,16 @@ static int __wlan_hdd_cfg80211_start_ap(struct wiphy *wiphy,
              return -EINVAL;
         }
         pAdapter->sessionCtx.ap.beacon = new;
+
+        /* Stopping an AP turns power save on again, so keep it off here too:
+         * the next one can start without an interface change in between.
+         */
+        if ((pAdapter->device_mode == WLAN_HDD_SOFTAP) &&
+            (VOS_STATUS_E_FAILURE ==
+                       hdd_disable_bmps_imps(pHddCtx, WLAN_HDD_SOFTAP)))
+        {
+            hddLog(VOS_TRACE_LEVEL_ERROR, FL("Failed to disable BMPS/IMPS"));
+        }
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,6,0))
         wlan_hdd_cfg80211_set_channel(wiphy, dev,
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(3,8,0))

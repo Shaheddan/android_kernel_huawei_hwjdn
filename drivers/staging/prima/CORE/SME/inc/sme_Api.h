@@ -1278,6 +1278,16 @@ extern eHalStatus sme_EnablePowerSave (
    tPmcPowerSavingMode psMode);
 
 /* ---------------------------------------------------------------------------
+    \fn sme_RestartIdlePowerSave
+    \brief  Lets the chip go to idle mode power save (IMPS) again after it was
+            held off for a BSS of our own. Does nothing while any session is
+            still connected.
+    \param  hHal - The handle returned by macOpen.
+    \return eHalStatus
+  ---------------------------------------------------------------------------*/
+extern eHalStatus sme_RestartIdlePowerSave (tHalHandle hHal);
+
+/* ---------------------------------------------------------------------------
     \fn sme_DisablePowerSave
     \brief   Disables one of the power saving modes.Disabling does not imply
              that device will be brought out of the current PS mode. This is 
