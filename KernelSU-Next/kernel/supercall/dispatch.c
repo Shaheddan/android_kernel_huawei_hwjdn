@@ -2,6 +2,7 @@
 #include "compat/kernel_compat.h"
 #include <linux/kallsyms.h>
 #include <linux/cred.h>
+#include <linux/ratelimit.h>
 #include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/uaccess.h>
@@ -22,6 +23,7 @@
 #include "infra/file_wrapper.h"
 #include "hook/hook_manager.h"
 #include "policy/app_profile.h"
+#include "policy/uid_policy.h"
 #include "sulog/event.h"
 #include "sulog/fd.h"
 #include "supercall/supercall.h"
@@ -65,17 +67,7 @@ static int do_get_info(void __user *arg)
         cmd.flags |= KSU_GET_INFO_FLAG_LATE_LOAD;
     }
     cmd.features = KSU_FEATURE_MAX;
-    /*
-     * Report UAPI 5, the same as on the Galaxy A kernels: the released
-     * managers (up to v3.4.2) speak UAPI 5 and hide Superuser and Modules
-     * unless the kernel reports exactly their version. UAPI 6 only adds
-     * KSU_GET_INFO_FLAG_PREINIT (never set here: built without preinit) and
-     * KSU_IOCTL_LOOKUP_SYMBOLS (still served); everything a UAPI 5 manager
-     * uses is unchanged. Go back to KERNEL_SU_UAPI_VERSION once a released
-     * manager speaks UAPI 6.
-     */
-    cmd.uapi_version = 5;
-    BUILD_BUG_ON(KERNEL_SU_UAPI_VERSION != 6);
+    cmd.uapi_version = KERNEL_SU_UAPI_VERSION;
 
     if (copy_to_user(arg, &cmd, sizeof(cmd))) {
         pr_err("get_version: copy_to_user failed\n");
@@ -945,7 +937,7 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
         .cmd = KSU_IOCTL_SET_SEPOLICY,
         .name = "SET_SEPOLICY",
         .handler = do_set_sepolicy,
-        .perm_check = only_root
+        .perm_check = require_load_policy_perm
     },
     {
         .cmd = KSU_IOCTL_CHECK_SAFEMODE,
@@ -1064,6 +1056,24 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
         .allow_su_session = true
     },
     {
+        .cmd = KSU_IOCTL_LOOKUP_SYMBOLS,
+        .name = "LOOKUP_SYMBOLS",
+        .handler = do_lookup_symbols,
+        .perm_check = only_root
+    },
+    {
+        .cmd = KSU_IOCTL_GET_UID_POLICY_SNAPSHOT,
+        .name = "GET_UID_POLICY_SNAPSHOT",
+        .handler = ksu_uid_policy_get_snapshot,
+        .perm_check = manager_or_root
+    },
+    {
+        .cmd = KSU_IOCTL_GET_UID_POLICY_EVENT_FD,
+        .name = "GET_UID_POLICY_EVENT_FD",
+        .handler = ksu_uid_policy_get_event_fd,
+        .perm_check = manager_or_root
+    },
+    {
         .cmd = KSU_IOCTL_GET_HOOK_MODE,
         .name = "GET_HOOK_MODE",
         .handler = do_get_hook_mode,
@@ -1099,7 +1109,7 @@ long ksu_supercall_handle_ioctl(const struct file *filp, unsigned int cmd, void 
 			    !ksu_ioctl_handlers[i].perm_check() &&
 			    !(ksu_ioctl_handlers[i].allow_su_session &&
 			      ksu_is_su_session_fd(filp))) {
-				pr_warn("ksu ioctl: permission denied for cmd=0x%x uid=%d\n",
+				pr_warn_ratelimited("ksu ioctl: permission denied for cmd=0x%x uid=%d\n",
 					cmd, __kuid_val(current_uid()));
 				return -EPERM;
 			}
@@ -1108,7 +1118,7 @@ long ksu_supercall_handle_ioctl(const struct file *filp, unsigned int cmd, void 
 		}
 	}
 
-	pr_warn("ksu ioctl: unsupported command 0x%x\n", cmd);
+	pr_warn_ratelimited("ksu ioctl: unsupported command 0x%x\n", cmd);
 	return -ENOTTY;
 }
 

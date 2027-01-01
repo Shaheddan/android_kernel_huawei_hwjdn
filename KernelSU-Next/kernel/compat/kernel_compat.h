@@ -231,6 +231,30 @@ static inline pid_t ksu_task_ppid_nr(const struct task_struct *tsk)
 #define untagged_addr(addr) (addr)
 #endif
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 12, 0)
+/* goes through ksu_kvmalloc() above, so free it with kvfree() like the others */
+static inline void *ksu_kvmalloc_array(size_t n, size_t size, gfp_t flags)
+{
+	if (size != 0 && n > SIZE_MAX / size)
+		return NULL;
+	return kvmalloc(n * size, flags);
+}
+#define kvmalloc_array ksu_kvmalloc_array
+#endif
+
+/* ->poll() returns a plain unsigned int and the POLL* bits before 4.16 */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 16, 0)
+#include <linux/poll.h>
+#ifndef EPOLLIN
+#define EPOLLIN POLLIN
+#endif
+#ifndef EPOLLRDNORM
+#define EPOLLRDNORM POLLRDNORM
+#endif
+typedef unsigned int ksu_poll_t;
+#define __poll_t ksu_poll_t
+#endif
+
 // Linux >= 5.7
 // task_work_add (struct, struct, enum)
 // Linux pre-5.7
